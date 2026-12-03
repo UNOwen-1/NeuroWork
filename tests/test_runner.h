@@ -1,5 +1,5 @@
-#ifndef NEUROWORK_TEST_RUNNER_HPP
-#define NEUROWORK_TEST_RUNNER_HPP
+#ifndef NEUROWORK_TEST_RUNNER_H
+#define NEUROWORK_TEST_RUNNER_H
 
 #include <cmath>
 #include <iostream>
@@ -7,13 +7,15 @@
 #include <stdexcept>
 #include <string>
 
+using namespace std;
+
 #define NW_ASSERT_TRUE(cond)                                                     \
     do {                                                                         \
         if (!(cond)) {                                                           \
-            std::ostringstream oss;                                              \
-            oss << "Fallo en aserción (" << #cond << ") en " << __FILE__ << ":" \
+            ostringstream oss;                                                   \
+            oss << "Fallo en asercion (" << #cond << ") en " << __FILE__ << ":"  \
                 << __LINE__;                                                     \
-            throw std::runtime_error(oss.str());                                 \
+            throw runtime_error(oss.str());                                      \
         }                                                                        \
     } while (false)
 
@@ -21,11 +23,11 @@
     do {                                                                         \
         const double va = static_cast<double>(a);                                \
         const double vb = static_cast<double>(b);                                \
-        if (std::fabs(va - vb) > (tol)) {                                        \
-            std::ostringstream oss;                                              \
+        if (fabs(va - vb) > (tol)) {                                             \
+            ostringstream oss;                                                   \
             oss << "Fallo NW_ASSERT_NEAR: " << va << " vs " << vb << " (tol="    \
                 << (tol) << ") en " << __FILE__ << ":" << __LINE__;              \
-            throw std::runtime_error(oss.str());                                 \
+            throw runtime_error(oss.str());                                      \
         }                                                                        \
     } while (false)
 
@@ -38,11 +40,11 @@
             lanzado = true;                                                      \
         }                                                                        \
         if (!lanzado) {                                                          \
-            std::ostringstream oss;                                              \
-            oss << "Se esperaba excepción " << #ExcType << " en " << __FILE__    \
+            ostringstream oss;                                                   \
+            oss << "Se esperaba excepcion " << #ExcType << " en " << __FILE__    \
                 << ":" << __LINE__;                                              \
-            throw std::runtime_error(oss.str());                                 \
+            throw runtime_error(oss.str());                                      \
         }                                                                        \
     } while (false)
 
-#endif  // NEUROWORK_TEST_RUNNER_HPP
+#endif
