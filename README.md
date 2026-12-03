@@ -172,6 +172,209 @@ Si deseas regenerar los archivos CSV de entrada desde cero:
 python data/generar_datos.py
 ```
 
+## Crear y entrenar una red neuronal personalizada
+
+Los experimentos `xor`, `iris`, `cuadratica`, `benchmark` y `todos` son demostraciones predefinidas que se ejecutan mediante `neurowork_app`. No son la única manera de utilizar NeuroWork: también puedes escribir tu propio programa en C++ y utilizar la biblioteca `neurowork` para construir una arquitectura diferente, cargar tus datos, entrenar, evaluar y guardar el modelo.
+
+Esta es la forma recomendada de experimentar con arquitecturas nuevas. No necesitas agregar un nuevo caso a `src/main.cpp` ni modificar el parser de `--experimento`.
+
+### 1. Crear un archivo para tu red
+
+Crea la carpeta `examples/custom/` y dentro un archivo `mi_red.cpp`:
+
+```text
+NeuroWork/
+├── examples/
+│   ├── classification/
+│   ├── regression/
+│   └── custom/
+│       └── mi_red.cpp
+├── data/
+│   └── custom/
+│       └── datos.csv
+└── ...
+```
+
+### 2. Preparar tus datos
+
+NeuroWork utiliza `CargadorCSV::cargar(ruta, numEntradas, numSalidas, tieneEncabezado)` para separar las columnas de entrada y las columnas objetivo. El CSV debe tener primero todas las entradas y después todas las salidas esperadas.
+
+Por ejemplo, para una red con 3 entradas y 2 salidas, `data/custom/datos.csv` podría tener este contenido:
+
+```csv
+x1,x2,x3,y1,y2
+-1.0,-1.0,-1.0,-2.0,0.0
+-1.0,0.0,1.0,-1.0,-1.0
+-1.0,1.0,0.0,0.0,1.0
+0.0,-1.0,1.0,-1.0,-2.0
+0.0,0.0,0.0,0.0,0.0
+0.0,1.0,-1.0,1.0,2.0
+1.0,-1.0,0.0,0.0,-1.0
+1.0,0.0,1.0,1.0,-1.0
+1.0,1.0,-1.0,2.0,2.0
+```
+
+En este ejemplo, `y1 = x1 + x2` y `y2 = x2 - x3`. Son datos pequeños de demostración; para un proyecto real utiliza suficientes muestras representativas y separa los datos de entrenamiento de los de prueba.
+
+### 3. Definir la arquitectura y entrenarla
+
+El siguiente programa crea una red de regresión con arquitectura `3 -> 16 -> 8 -> 2`. Las capas ocultas usan ReLU y la capa de salida es lineal (no se agrega una capa de activación después de ella).
+
+Guarda este código en `examples/custom/mi_red.cpp`:
+
+```cpp
+#include "neurowork/neurowork.h"
+
+#include <iomanip>
+#include <iostream>
+#include <memory>
+
+using namespace std;
+
+int main() {
+    try {
+        // 1. Cargar 3 columnas de entrada y 2 columnas objetivo.
+        const ConjuntoDatos datos = CargadorCSV::cargar(
+            "data/custom/datos.csv", 3, 2, true);
+
+        // 2. Separar entrenamiento y prueba.
+        const ParticionDatos particion =
+            CargadorCSV::dividirTrainTest(datos, 0.8, 42);
+
+        // 3. Construir una arquitectura propia: 3 -> 16 -> 8 -> 2.
+        RedNeuronal red;
+        red.agregarCapa(make_unique<CapaDensa>(3, 16, 42));
+        red.agregarCapa(make_unique<CapaActivacion>(TipoActivacion::ReLU));
+        red.agregarCapa(make_unique<CapaDensa>(16, 8, 43));
+        red.agregarCapa(make_unique<CapaActivacion>(TipoActivacion::ReLU));
+        red.agregarCapa(make_unique<CapaDensa>(8, 2, 44));
+
+        // 4. Configurar y ejecutar el entrenamiento.
+        ConfiguracionEntrenamiento cfg;
+        cfg.epocas = 1000;
+        cfg.tamanoLote = 4;
+        cfg.semilla = 42;
+        cfg.mezclar = true;
+
+        Entrenador entrenador(
+            Perdida(TipoPerdida::MSE),
+            Optimizador(0.01),
+            make_unique<EjecutorSecuencial>());
+
+        const ResultadoEntrenamiento resultado = entrenador.entrenar(
+            red,
+            particion.entrenamiento.entradas,
+            particion.entrenamiento.objetivos,
+            cfg);
+
+        // 5. Evaluar con datos que no se usaron para entrenar.
+        const ResultadoRegresion evaluacion = Evaluador::evaluarRegresion(
+            red,
+            particion.prueba.entradas,
+            particion.prueba.objetivos);
+
+        cout << fixed << setprecision(6);
+        cout << "Capas de la red: " << red.cantidadCapas() << "\n";
+        cout << "Perdida inicial: " << resultado.historialPerdida.front()
+             << " | Perdida final: " << resultado.historialPerdida.back() << "\n";
+        cout << "MSE en prueba: " << evaluacion.mse
+             << " | RMSE en prueba: " << evaluacion.rmse << "\n";
+
+        // 6. Guardar los parámetros entrenados para reutilizar el modelo.
+        SerializadorBinario::guardar(red, "mi_red.nwk");
+        cout << "Modelo guardado en mi_red.nwk\n";
+
+        return 0;
+    } catch (const NeuroWorkError& err) {
+        cerr << "[Error NeuroWork] " << err.what() << "\n";
+        return 1;
+    } catch (const exception& err) {
+        cerr << "[Error inesperado] " << err.what() << "\n";
+        return 1;
+    }
+}
+```
+
+**Cómo se define la arquitectura:** cada `CapaDensa(entradas, salidas, semilla)` conecta el tamaño de la capa anterior con el número de neuronas de esa capa. Entre capas densas puedes insertar `CapaActivacion` para aplicar ReLU o sigmoide. La última capa debe tener tantas salidas como columnas objetivo tenga tu conjunto de datos.
+
+En este ejemplo:
+
+| Elemento | Configuración | Función |
+|---|---:|---|
+| Entrada | 3 | Tres características por muestra |
+| Capa densa 1 | 16 neuronas | Aprende una representación intermedia |
+| Activación | ReLU | Introduce no linealidad |
+| Capa densa 2 | 8 neuronas | Segunda capa oculta |
+| Activación | ReLU | Introduce no linealidad |
+| Salida | 2 neuronas | Predice dos valores numéricos |
+
+### 4. Elegir la pérdida, el optimizador y el ejecutor
+
+Estos componentes se eligen al construir `Entrenador`:
+
+- `Perdida(TipoPerdida::MSE)`: error cuadrático medio, apropiado para el ejemplo de regresión.
+- `Perdida(TipoPerdida::EntropiaCruzadaBinaria)`: pérdida disponible para clasificación binaria.
+- `Optimizador(0.01)`: establece la tasa de aprendizaje; el valor es un punto de partida que puede requerir ajustes.
+- `make_unique<EjecutorSecuencial>()`: calcula gradientes secuencialmente. También puedes utilizar `make_unique<EjecutorParalelo>(numeroHilos)` para el ejecutor paralelo.
+- `ConfiguracionEntrenamiento`: permite definir épocas, tamaño de lote, semilla y si se mezclan las muestras.
+
+La elección de la función de pérdida y de la activación de salida debe corresponder al problema. El ejemplo utiliza MSE y una salida lineal porque predice valores numéricos.
+
+### 5. Agregar el ejecutable personalizado a CMake
+
+El proyecto ya define la biblioteca `neurowork` en `CMakeLists.txt`. Para compilar tu programa como un ejecutable independiente, agrega estas líneas al final de `CMakeLists.txt` (fuera de cualquier bloque `if`):
+
+```cmake
+add_executable(mi_red examples/custom/mi_red.cpp)
+target_link_libraries(mi_red PRIVATE neurowork)
+```
+
+Vuelve a generar y compilar el proyecto desde la raíz del repositorio:
+
+```powershell
+cmake -S . -B build
+cmake --build build
+```
+
+Ejecuta tu programa desde la raíz para que la ruta relativa `data/custom/datos.csv` se encuentre correctamente:
+
+```powershell
+./build/mi_red
+```
+
+En Linux o macOS puedes utilizar el mismo comando de ejecución si el generador de CMake crea el binario en `build/mi_red`.
+
+### 6. Cargar un modelo personalizado
+
+El ejemplo guarda los parámetros entrenados en `mi_red.nwk`. Para recuperarlos desde otro programa, utiliza:
+
+```cpp
+RedNeuronal red = SerializadorBinario::cargar("mi_red.nwk");
+```
+
+Después puedes llamar a `red.propagar(entradas)` para obtener predicciones. La matriz de entrada debe tener el mismo número de columnas que la dimensión de entrada de la red guardada. La carga del modelo no vuelve a entrenarlo.
+
+### 7. Crear otras arquitecturas
+
+Puedes cambiar las dimensiones, el número de capas y las activaciones sin tocar el código interno del framework. Por ejemplo:
+
+```cpp
+// Clasificación binaria: 2 entradas y 1 salida.
+RedNeuronal redBinaria;
+redBinaria.agregarCapa(make_unique<CapaDensa>(2, 8, 42));
+redBinaria.agregarCapa(make_unique<CapaActivacion>(TipoActivacion::ReLU));
+redBinaria.agregarCapa(make_unique<CapaDensa>(8, 1, 43));
+redBinaria.agregarCapa(make_unique<CapaActivacion>(TipoActivacion::Sigmoide));
+
+// Regresión: 5 entradas, una capa oculta y 3 salidas numéricas.
+RedNeuronal redRegresion;
+redRegresion.agregarCapa(make_unique<CapaDensa>(5, 20, 42));
+redRegresion.agregarCapa(make_unique<CapaActivacion>(TipoActivacion::ReLU));
+redRegresion.agregarCapa(make_unique<CapaDensa>(20, 3, 43));
+```
+
+Recuerda que las dimensiones deben coincidir entre capas consecutivas: las salidas de una capa densa deben ser iguales a las entradas de la siguiente. También deben coincidir con las columnas de tus matrices de datos.
+
 ## Ejemplo de uso y salida
 
 Ejecución de los tres problemas de prueba con el ejecutable compilado por CMake:
