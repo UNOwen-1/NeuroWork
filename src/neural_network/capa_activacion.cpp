@@ -1,29 +1,34 @@
-#include "neurowork/neural_network/capa_activacion.hpp"
+#include "neurowork/neural_network/capa_activacion.h"
 
-#include "neurowork/excepciones.hpp"
+#include "neurowork/excepciones.h"
 
 #include <algorithm>
 #include <cmath>
 
-namespace neurowork {
+using namespace std;
 
 CapaActivacion::CapaActivacion(TipoActivacion activacion)
     : activacion_(activacion), ultimaEntrada_(), ultimaSalida_() {}
 
 Matriz<double> CapaActivacion::propagar(const Matriz<double>& entrada) {
     if (entrada.vacia()) {
-        throw DimensionesInvalidas("La entrada de CapaActivacion no puede estar vacía.");
+        throw DimensionesInvalidas("La entrada de CapaActivacion no puede estar vacia.");
     }
     ultimaEntrada_ = entrada;
     Matriz<double> salida(entrada.filas(), entrada.columnas(), 0.0);
 
-    for (std::size_t i = 0; i < entrada.filas(); ++i) {
-        for (std::size_t j = 0; j < entrada.columnas(); ++j) {
+    for (size_t i = 0; i < entrada.filas(); ++i) {
+        for (size_t j = 0; j < entrada.columnas(); ++j) {
             const double x = entrada(i, j);
             if (activacion_ == TipoActivacion::ReLU) {
-                salida(i, j) = std::max(0.0, x);
+                salida(i, j) = max(0.0, x);
             } else {
-                salida(i, j) = 1.0 / (1.0 + std::exp(-x));
+                if (x >= 0.0) {
+                    salida(i, j) = 1.0 / (1.0 + exp(-x));
+                } else {
+                    const double ex = exp(x);
+                    salida(i, j) = ex / (1.0 + ex);
+                }
             }
         }
     }
@@ -38,12 +43,25 @@ Matriz<double> CapaActivacion::retropropagar(const Matriz<double>& gradSalida) {
         throw DimensionesInvalidas("Las dimensiones del gradiente en CapaActivacion no coinciden.");
     }
 
-    // TODO(Semana 2): Implementar derivada de ReLU y Sigmoide elemento a elemento.
-    return Matriz<double>(gradSalida.filas(), gradSalida.columnas(), 0.0);
+    Matriz<double> gradEntrada(gradSalida.filas(), gradSalida.columnas(), 0.0);
+    for (size_t i = 0; i < gradSalida.filas(); ++i) {
+        for (size_t j = 0; j < gradSalida.columnas(); ++j) {
+            const double g = gradSalida(i, j);
+            if (activacion_ == TipoActivacion::ReLU) {
+                gradEntrada(i, j) = ultimaEntrada_(i, j) > 0.0 ? g : 0.0;
+            } else {
+                const double s = ultimaSalida_(i, j);
+                gradEntrada(i, j) = g * s * (1.0 - s);
+            }
+        }
+    }
+    return gradEntrada;
 }
 
-std::string CapaActivacion::tipo() const {
+string CapaActivacion::tipo() const {
     return activacion_ == TipoActivacion::ReLU ? "ReLU" : "Sigmoide";
 }
 
-}  // namespace neurowork
+unique_ptr<Capa> CapaActivacion::clonar() const {
+    return make_unique<CapaActivacion>(activacion_);
+}

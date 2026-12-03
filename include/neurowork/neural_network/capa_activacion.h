@@ -1,25 +1,23 @@
-#ifndef NEUROWORK_NEURAL_NETWORK_CAPA_ACTIVACION_HPP
-#define NEUROWORK_NEURAL_NETWORK_CAPA_ACTIVACION_HPP
+#ifndef NEUROWORK_NEURAL_NETWORK_CAPA_ACTIVACION_H
+#define NEUROWORK_NEURAL_NETWORK_CAPA_ACTIVACION_H
 
-#include "neurowork/neural_network/capa.hpp"
+#include "neurowork/neural_network/capa.h"
 
-namespace neurowork {
+using namespace std;
 
 enum class TipoActivacion {
     ReLU,
     Sigmoide
 };
 
-/**
- * @brief Capa de función de activación no lineal (ReLU o Sigmoide).
- */
 class CapaActivacion : public Capa {
 public:
     explicit CapaActivacion(TipoActivacion activacion);
 
     Matriz<double> propagar(const Matriz<double>& entrada) override;
     Matriz<double> retropropagar(const Matriz<double>& gradSalida) override;
-    std::string tipo() const override;
+    string tipo() const override;
+    unique_ptr<Capa> clonar() const override;
 
     TipoActivacion tipoActivacion() const noexcept { return activacion_; }
 
@@ -29,6 +27,4 @@ private:
     Matriz<double> ultimaSalida_;
 };
 
-}  // namespace neurowork
-
-#endif  // NEUROWORK_NEURAL_NETWORK_CAPA_ACTIVACION_HPP
+#endif

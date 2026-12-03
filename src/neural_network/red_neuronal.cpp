@@ -1,14 +1,14 @@
-#include "neurowork/neural_network/red_neuronal.hpp"
+#include "neurowork/neural_network/red_neuronal.h"
 
-#include "neurowork/excepciones.hpp"
+#include "neurowork/excepciones.h"
 
-namespace neurowork {
+using namespace std;
 
-void RedNeuronal::agregarCapa(std::unique_ptr<Capa> capa) {
+void RedNeuronal::agregarCapa(unique_ptr<Capa> capa) {
     if (!capa) {
         throw DatosInvalidos("No se puede agregar una capa nula a RedNeuronal.");
     }
-    capas_.push_back(std::move(capa));
+    capas_.push_back(move(capa));
 }
 
 Matriz<double> RedNeuronal::propagar(const Matriz<double>& entrada) {
@@ -39,18 +39,24 @@ void RedNeuronal::reiniciarGradientes() {
     }
 }
 
-const Capa& RedNeuronal::capa(std::size_t indice) const {
+RedNeuronal RedNeuronal::clonar() const {
+    RedNeuronal copia;
+    for (const auto& capa : capas_) {
+        copia.agregarCapa(capa->clonar());
+    }
+    return copia;
+}
+
+const Capa& RedNeuronal::capa(size_t indice) const {
     if (indice >= capas_.size()) {
-        throw DimensionesInvalidas("Índice de capa fuera de rango.");
+        throw DimensionesInvalidas("Indice de capa fuera de rango.");
     }
     return *capas_[indice];
 }
 
-Capa& RedNeuronal::capa(std::size_t indice) {
+Capa& RedNeuronal::capa(size_t indice) {
     if (indice >= capas_.size()) {
-        throw DimensionesInvalidas("Índice de capa fuera de rango.");
+        throw DimensionesInvalidas("Indice de capa fuera de rango.");
     }
     return *capas_[indice];
 }
-
-}  // namespace neurowork
