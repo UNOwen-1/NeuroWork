@@ -17,6 +17,7 @@ option(NEUROWORK_ENABLE_ASAN "Habilitar AddressSanitizer en compiladores compati
 find_package(Threads REQUIRED)
 
 set(NEUROWORK_SOURCES
+    src/datos/cargador_csv.cpp
     src/neural_network/capa_densa.cpp
     src/neural_network/capa_activacion.cpp
     src/neural_network/red_neuronal.cpp

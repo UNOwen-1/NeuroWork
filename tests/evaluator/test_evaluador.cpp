@@ -45,7 +45,7 @@ int main() {
     entrada(1, 0) = 0.75;
     const Matriz<double> salidaOriginal = red.propagar(entrada);
 
-    const string rutaTemp = "build/test_modelo.nwk";
+    const string rutaTemp = "test_modelo.nwk";
     SerializadorBinario::guardar(red, rutaTemp);
     RedNeuronal redCargada = SerializadorBinario::cargar(rutaTemp);
     const Matriz<double> salidaCargada = redCargada.propagar(entrada);
