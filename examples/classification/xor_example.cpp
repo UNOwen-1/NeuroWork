@@ -1,27 +1,42 @@
-#include "neurowork/neurowork.hpp"
+#include "neurowork/neurowork.h"
 
+#include <iomanip>
 #include <iostream>
 #include <memory>
 
+using namespace std;
+
 int main() {
     try {
-        neurowork::RedNeuronal red;
-        red.agregarCapa(std::make_unique<neurowork::CapaDensa>(2, 4, 42));
-        red.agregarCapa(std::make_unique<neurowork::CapaActivacion>(neurowork::TipoActivacion::ReLU));
-        red.agregarCapa(std::make_unique<neurowork::CapaDensa>(4, 1, 43));
-        red.agregarCapa(std::make_unique<neurowork::CapaActivacion>(neurowork::TipoActivacion::Sigmoide));
+        const ConjuntoDatos datos = CargadorCSV::cargar("data/xor/xor.csv", 2, 1, true);
 
-        neurowork::Matriz<double> entradas(4, 2, 0.0);
-        entradas(1, 1) = 1.0;
-        entradas(2, 0) = 1.0;
-        entradas(3, 0) = 1.0;
-        entradas(3, 1) = 1.0;
+        RedNeuronal red;
+        red.agregarCapa(make_unique<CapaDensa>(2, 8, 42));
+        red.agregarCapa(make_unique<CapaActivacion>(TipoActivacion::ReLU));
+        red.agregarCapa(make_unique<CapaDensa>(8, 1, 43));
+        red.agregarCapa(make_unique<CapaActivacion>(TipoActivacion::Sigmoide));
 
-        const neurowork::Matriz<double> salidaInicial = red.propagar(entradas);
-        std::cout << "[Ejemplo XOR] Propagación hacia adelante inicial:\n" << salidaInicial;
+        Entrenador entrenador(
+            Perdida(TipoPerdida::EntropiaCruzadaBinaria),
+            Optimizador(0.5),
+            make_unique<EjecutorSecuencial>());
+
+        ConfiguracionEntrenamiento cfg;
+        cfg.epocas = 1500;
+        cfg.tamanoLote = 4;
+        cfg.semilla = 42;
+
+        const ResultadoEntrenamiento res = entrenador.entrenar(red, datos.entradas, datos.objetivos, cfg);
+        const Matriz<double> pred = red.propagar(datos.entradas);
+        const ResultadoClasificacion eval = Evaluador::evaluarClasificacionBinaria(red, datos.entradas, datos.objetivos, 0.5);
+
+        cout << fixed << setprecision(4);
+        cout << "Perdida final XOR: " << res.historialPerdida.back() << "\n";
+        cout << "Predicciones:\n" << pred;
+        cout << "Exactitud: " << eval.aciertos << "/" << eval.total << "\n";
         return 0;
-    } catch (const neurowork::NeuroWorkError& err) {
-        std::cerr << "[Error NeuroWork] " << err.what() << "\n";
+    } catch (const NeuroWorkError& err) {
+        cerr << "[Error NeuroWork] " << err.what() << "\n";
         return 1;
     }
 }

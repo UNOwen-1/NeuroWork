@@ -1,21 +1,43 @@
-#include "neurowork/neurowork.hpp"
+#include "neurowork/neurowork.h"
 
+#include <iomanip>
 #include <iostream>
 #include <memory>
 
+using namespace std;
+
 int main() {
     try {
-        neurowork::RedNeuronal red;
-        red.agregarCapa(std::make_unique<neurowork::CapaDensa>(4, 8, 42));
-        red.agregarCapa(std::make_unique<neurowork::CapaActivacion>(neurowork::TipoActivacion::ReLU));
-        red.agregarCapa(std::make_unique<neurowork::CapaDensa>(8, 3, 43));
-        red.agregarCapa(std::make_unique<neurowork::CapaActivacion>(neurowork::TipoActivacion::Sigmoide));
+        const ConjuntoDatos datos = CargadorCSV::cargar("data/iris/iris.csv", 4, 3, true);
+        ParticionDatos particion = CargadorCSV::dividirTrainTest(datos, 0.8, 42);
+        CargadorCSV::normalizarEstandar(particion.entrenamiento.entradas, particion.prueba.entradas);
 
-        std::cout << "[Ejemplo Iris] Arquitectura base creada (" << red.cantidadCapas() << " capas).\n";
-        // TODO(Semana 2): Cargar partición train/test desde data/iris/, entrenar y evaluar exactitud >= 85 %.
+        RedNeuronal red;
+        red.agregarCapa(make_unique<CapaDensa>(4, 16, 42));
+        red.agregarCapa(make_unique<CapaActivacion>(TipoActivacion::ReLU));
+        red.agregarCapa(make_unique<CapaDensa>(16, 3, 43));
+        red.agregarCapa(make_unique<CapaActivacion>(TipoActivacion::Sigmoide));
+
+        Entrenador entrenador(
+            Perdida(TipoPerdida::MSE),
+            Optimizador(0.2),
+            make_unique<EjecutorSecuencial>());
+
+        ConfiguracionEntrenamiento cfg;
+        cfg.epocas = 400;
+        cfg.tamanoLote = 16;
+        cfg.semilla = 42;
+
+        entrenador.entrenar(red, particion.entrenamiento.entradas, particion.entrenamiento.objetivos, cfg);
+        const ResultadoClasificacion eval = Evaluador::evaluarClasificacionMulticlase(
+            red, particion.prueba.entradas, particion.prueba.objetivos);
+
+        cout << fixed << setprecision(2);
+        cout << "Iris prueba: " << eval.aciertos << "/" << eval.total
+             << " (" << eval.exactitud * 100.0 << "%)\n";
         return 0;
-    } catch (const neurowork::NeuroWorkError& err) {
-        std::cerr << "[Error NeuroWork] " << err.what() << "\n";
+    } catch (const NeuroWorkError& err) {
+        cerr << "[Error NeuroWork] " << err.what() << "\n";
         return 1;
     }
 }
