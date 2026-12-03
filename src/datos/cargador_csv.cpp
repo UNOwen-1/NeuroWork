@@ -11,6 +11,34 @@
 
 using namespace std;
 
+namespace {
+
+double parsearCelda(const string& celda) {
+    const size_t inicio = celda.find_first_not_of(" \t");
+    if (inicio == string::npos) {
+        throw DatosInvalidos("Celda vacia en CSV.");
+    }
+    const size_t fin = celda.find_last_not_of(" \t");
+    const string limpia = celda.substr(inicio, fin - inicio + 1);
+
+    double valor = 0.0;
+    size_t consumidos = 0;
+    try {
+        valor = stod(limpia, &consumidos);
+    } catch (const exception&) {
+        throw DatosInvalidos("Valor no numerico en CSV: " + celda);
+    }
+    if (consumidos != limpia.size()) {
+        throw DatosInvalidos("Valor no numerico en CSV: " + celda);
+    }
+    if (!isfinite(valor)) {
+        throw DatosInvalidos("Valor no finito (nan o inf) en CSV: " + celda);
+    }
+    return valor;
+}
+
+}  // namespace
+
 ConjuntoDatos CargadorCSV::cargar(const string& rutaArchivo,
                                   size_t numEntradas,
                                   size_t numSalidas,
@@ -47,11 +75,7 @@ ConjuntoDatos CargadorCSV::cargar(const string& rutaArchivo,
         stringstream ss(linea);
         string celda;
         while (getline(ss, celda, ',')) {
-            try {
-                valores.push_back(stod(celda));
-            } catch (const exception&) {
-                throw DatosInvalidos("Valor no numerico en CSV: " + celda);
-            }
+            valores.push_back(parsearCelda(celda));
         }
         if (valores.size() != totalColumnas) {
             throw DimensionesInvalidas("Cantidad de columnas invalida en CSV: " + rutaArchivo);

@@ -59,7 +59,9 @@ NeuroWork/
     ├── matrix/test_matriz.cpp
     ├── neural_network/test_red_neuronal.cpp
     ├── trainer/test_entrenador.cpp
-    └── evaluator/test_evaluador.cpp
+    ├── evaluator/test_evaluador.cpp
+    ├── datos/test_cargador_csv.cpp
+    └── serialization/test_serializador.cpp
 ```
 
 ## Cómo compilar
@@ -119,6 +121,7 @@ La aplicación principal `neurowork_app` debe ejecutarse desde la **raíz del re
 ```text
 neurowork_app [--experimento xor|iris|cuadratica|benchmark|todos]
               [--datos RUTA] [--epocas N] [--lote N]
+              [--guardar RUTA | --cargar RUTA]
 ```
 
 - `--experimento <nombre>`: selecciona el modo de ejecución.
@@ -130,7 +133,18 @@ neurowork_app [--experimento xor|iris|cuadratica|benchmark|todos]
 - `--datos <ruta>`: reemplaza el archivo CSV predeterminado del experimento elegido. Cada fila debe contener las columnas de entrada seguidas de las columnas objetivo separadas por comas, con encabezado en la primera fila.
 - `--epocas <N>`: sobrescribe el número de épocas de entrenamiento.
 - `--lote <N>`: sobrescribe el tamaño de mini-lote (aplica a `iris`, `cuadratica` y `benchmark`).
+- `--guardar <ruta>`: tras entrenar, guarda el modelo en formato binario, lo vuelve a cargar y verifica que las salidas coincidan (solo `xor`, `iris`, `cuadratica`).
+- `--cargar <ruta>`: carga un modelo guardado y lo evalua **sin reentrenar** (solo `xor`, `iris`, `cuadratica`). Debe usarse con el mismo CSV y el mismo experimento con el que se guardo; si las dimensiones no coinciden se informa un error. No se combina con `--guardar`, `--epocas` ni `--lote`.
 - `--help` / `-h`: muestra el resumen de uso en consola.
+
+Validacion de argumentos: `--epocas` y `--lote` deben ser enteros positivos (maximo 10 000 000); cualquier otro valor (`0`, `-5`, `abc`, `1.5`) termina con un mensaje de error y codigo de salida 1. El experimento `todos` usa parametros fijos y no admite opciones adicionales. Los CSV con valores no numericos, vacios, `nan` o `inf` se rechazan con `DatosInvalidos`.
+
+Ejemplo de guardar y cargar entre ejecuciones distintas:
+
+```bash
+./build/neurowork_app --experimento xor --guardar modelo_xor.nwk
+./build/neurowork_app --experimento xor --cargar modelo_xor.nwk
+```
 
 ### Ejecutables de ejemplo y regeneración de datos
 

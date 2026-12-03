@@ -10,26 +10,69 @@
 
 using namespace std;
 
+constexpr unsigned long long kMaximoEntero = 10000000ULL;
+
+struct RutasModelo {
+    string guardar;
+    string cargar;
+};
+
 void imprimirUso() {
     cout << "NeuroWork - Framework ligero de redes neuronales en C++\n"
          << "Uso:\n"
          << "  neurowork_app [--experimento xor|iris|cuadratica|benchmark|todos]\n"
-         << "                [--datos RUTA] [--epocas N] [--lote N]\n";
+         << "                [--datos RUTA] [--epocas N] [--lote N]\n"
+         << "                [--guardar RUTA | --cargar RUTA]\n"
+         << "\n"
+         << "  --guardar RUTA  guarda el modelo entrenado (xor, iris, cuadratica)\n"
+         << "  --cargar RUTA   carga un modelo y lo evalua sin reentrenar\n";
 }
 
-void ejecutarXOR(const string& rutaDatos, size_t epocas) {
+size_t parsearEnteroPositivo(const string& texto, const string& opcion) {
+    if (texto.empty() || texto.find_first_not_of("0123456789") != string::npos) {
+        throw DatosInvalidos("El valor de " + opcion + " debe ser un entero positivo (se recibio: '" + texto + "').");
+    }
+    unsigned long long valor = 0;
+    try {
+        valor = stoull(texto);
+    } catch (const exception&) {
+        throw DatosInvalidos("El valor de " + opcion + " esta fuera de rango: " + texto);
+    }
+    if (valor == 0) {
+        throw DatosInvalidos("El valor de " + opcion + " debe ser mayor que cero.");
+    }
+    if (valor > kMaximoEntero) {
+        throw DatosInvalidos("El valor de " + opcion + " no puede superar " + to_string(kMaximoEntero) + ".");
+    }
+    return static_cast<size_t>(valor);
+}
+
+double guardarYVerificar(RedNeuronal& red, const Matriz<double>& entradas, const string& ruta) {
+    const Matriz<double> original = red.propagar(entradas);
+    SerializadorBinario::guardar(red, ruta);
+    RedNeuronal recargada = SerializadorBinario::cargar(ruta);
+    const Matriz<double> salidaRecargada = recargada.propagar(entradas);
+    double maxDiff = 0.0;
+    for (size_t i = 0; i < original.filas(); ++i) {
+        for (size_t j = 0; j < original.columnas(); ++j) {
+            maxDiff = max(maxDiff, fabs(original(i, j) - salidaRecargada(i, j)));
+        }
+    }
+    return maxDiff;
+}
+
+void imprimirPersistencia(double maxDiff, const string& rutaConservada) {
+    cout << scientific << setprecision(3)
+         << "Persistencia binaria verificada (diferencia maxima: " << maxDiff << ")\n";
+    cout << fixed;
+    if (!rutaConservada.empty()) {
+        cout << "Modelo guardado en: " << rutaConservada << "\n";
+    }
+}
+
+void ejecutarXOR(const string& rutaDatos, size_t epocas, const RutasModelo& rutas) {
     const ConjuntoDatos datos = CargadorCSV::cargar(rutaDatos, 2, 1, true);
-
-    RedNeuronal red;
-    red.agregarCapa(make_unique<CapaDensa>(2, 8, 42));
-    red.agregarCapa(make_unique<CapaActivacion>(TipoActivacion::ReLU));
-    red.agregarCapa(make_unique<CapaDensa>(8, 1, 43));
-    red.agregarCapa(make_unique<CapaActivacion>(TipoActivacion::Sigmoide));
-
-    Entrenador entrenador(
-        Perdida(TipoPerdida::EntropiaCruzadaBinaria),
-        Optimizador(0.5),
-        make_unique<EjecutorSecuencial>());
+    const bool cargado = !rutas.cargar.empty();
 
     ConfiguracionEntrenamiento cfg;
     cfg.epocas = epocas;
@@ -37,15 +80,35 @@ void ejecutarXOR(const string& rutaDatos, size_t epocas) {
     cfg.semilla = 42;
     cfg.mezclar = true;
 
-    const ResultadoEntrenamiento res = entrenador.entrenar(red, datos.entradas, datos.objetivos, cfg);
+    RedNeuronal red;
+    ResultadoEntrenamiento res;
+    if (cargado) {
+        red = SerializadorBinario::cargar(rutas.cargar);
+    } else {
+        red.agregarCapa(make_unique<CapaDensa>(2, 8, 42));
+        red.agregarCapa(make_unique<CapaActivacion>(TipoActivacion::ReLU));
+        red.agregarCapa(make_unique<CapaDensa>(8, 1, 43));
+        red.agregarCapa(make_unique<CapaActivacion>(TipoActivacion::Sigmoide));
+
+        Entrenador entrenador(
+            Perdida(TipoPerdida::EntropiaCruzadaBinaria),
+            Optimizador(0.5),
+            make_unique<EjecutorSecuencial>());
+        res = entrenador.entrenar(red, datos.entradas, datos.objetivos, cfg);
+    }
+
     const Matriz<double> pred = red.propagar(datos.entradas);
     const ResultadoClasificacion eval = Evaluador::evaluarClasificacionBinaria(red, datos.entradas, datos.objetivos, 0.5);
 
     cout << "\n=== Experimento XOR ===\n";
-    cout << "Semilla: " << cfg.semilla << " | Epocas: " << cfg.epocas << " | Tasa: 0.5\n";
-    cout << fixed << setprecision(6)
-         << "Perdida inicial: " << res.historialPerdida.front()
-         << " -> Perdida final: " << res.historialPerdida.back() << "\n";
+    cout << fixed << setprecision(6);
+    if (cargado) {
+        cout << "Modelo cargado desde: " << rutas.cargar << " (sin reentrenar)\n";
+    } else {
+        cout << "Semilla: " << cfg.semilla << " | Epocas: " << cfg.epocas << " | Tasa: 0.5\n";
+        cout << "Perdida inicial: " << res.historialPerdida.front()
+             << " -> Perdida final: " << res.historialPerdida.back() << "\n";
+    }
     for (size_t i = 0; i < datos.entradas.filas(); ++i) {
         cout << "  (" << static_cast<int>(datos.entradas(i, 0)) << ", "
              << static_cast<int>(datos.entradas(i, 1)) << ") -> pred: "
@@ -56,35 +119,22 @@ void ejecutarXOR(const string& rutaDatos, size_t epocas) {
     cout << "Exactitud XOR: " << eval.aciertos << "/" << eval.total
          << " (" << setprecision(2) << eval.exactitud * 100.0 << "%)\n";
 
-    const string rutaModelo = "modelo_xor_tmp.nwk";
-    SerializadorBinario::guardar(red, rutaModelo);
-    RedNeuronal redCargada = SerializadorBinario::cargar(rutaModelo);
-    const Matriz<double> predCargada = redCargada.propagar(datos.entradas);
-    double maxDiff = 0.0;
-    for (size_t i = 0; i < pred.filas(); ++i) {
-        maxDiff = max(maxDiff, fabs(pred(i, 0) - predCargada(i, 0)));
+    if (!cargado) {
+        const bool conservar = !rutas.guardar.empty();
+        const string rutaModelo = conservar ? rutas.guardar : "modelo_xor_tmp.nwk";
+        const double maxDiff = guardarYVerificar(red, datos.entradas, rutaModelo);
+        if (!conservar) {
+            remove(rutaModelo.c_str());
+        }
+        imprimirPersistencia(maxDiff, conservar ? rutaModelo : "");
     }
-    remove(rutaModelo.c_str());
-    cout << scientific << setprecision(3)
-         << "Persistencia binaria verificada (diferencia maxima: " << maxDiff << ")\n";
-    cout << fixed;
 }
 
-void ejecutarIris(const string& rutaDatos, size_t epocas, size_t tamLote) {
+void ejecutarIris(const string& rutaDatos, size_t epocas, size_t tamLote, const RutasModelo& rutas) {
     const ConjuntoDatos datos = CargadorCSV::cargar(rutaDatos, 4, 3, true);
     ParticionDatos particion = CargadorCSV::dividirTrainTest(datos, 0.8, 42);
     CargadorCSV::normalizarEstandar(particion.entrenamiento.entradas, particion.prueba.entradas);
-
-    RedNeuronal red;
-    red.agregarCapa(make_unique<CapaDensa>(4, 16, 42));
-    red.agregarCapa(make_unique<CapaActivacion>(TipoActivacion::ReLU));
-    red.agregarCapa(make_unique<CapaDensa>(16, 3, 43));
-    red.agregarCapa(make_unique<CapaActivacion>(TipoActivacion::Sigmoide));
-
-    Entrenador entrenador(
-        Perdida(TipoPerdida::MSE),
-        Optimizador(0.2),
-        make_unique<EjecutorSecuencial>());
+    const bool cargado = !rutas.cargar.empty();
 
     ConfiguracionEntrenamiento cfg;
     cfg.epocas = epocas;
@@ -92,8 +142,24 @@ void ejecutarIris(const string& rutaDatos, size_t epocas, size_t tamLote) {
     cfg.semilla = 42;
     cfg.mezclar = true;
 
-    const ResultadoEntrenamiento res = entrenador.entrenar(
-        red, particion.entrenamiento.entradas, particion.entrenamiento.objetivos, cfg);
+    RedNeuronal red;
+    ResultadoEntrenamiento res;
+    if (cargado) {
+        red = SerializadorBinario::cargar(rutas.cargar);
+    } else {
+        red.agregarCapa(make_unique<CapaDensa>(4, 16, 42));
+        red.agregarCapa(make_unique<CapaActivacion>(TipoActivacion::ReLU));
+        red.agregarCapa(make_unique<CapaDensa>(16, 3, 43));
+        red.agregarCapa(make_unique<CapaActivacion>(TipoActivacion::Sigmoide));
+
+        Entrenador entrenador(
+            Perdida(TipoPerdida::MSE),
+            Optimizador(0.2),
+            make_unique<EjecutorSecuencial>());
+        res = entrenador.entrenar(
+            red, particion.entrenamiento.entradas, particion.entrenamiento.objetivos, cfg);
+    }
+
     const ResultadoClasificacion evalTrain = Evaluador::evaluarClasificacionMulticlase(
         red, particion.entrenamiento.entradas, particion.entrenamiento.objetivos);
     const ResultadoClasificacion evalTest = Evaluador::evaluarClasificacionMulticlase(
@@ -103,31 +169,29 @@ void ejecutarIris(const string& rutaDatos, size_t epocas, size_t tamLote) {
     cout << "Particion: 80% entrenamiento (" << particion.entrenamiento.entradas.filas()
          << ") / 20% prueba (" << particion.prueba.entradas.filas()
          << ") | Semilla: " << cfg.semilla << "\n";
-    cout << fixed << setprecision(6)
-         << "Perdida inicial: " << res.historialPerdida.front()
-         << " -> Perdida final: " << res.historialPerdida.back() << "\n";
+    cout << fixed << setprecision(6);
+    if (cargado) {
+        cout << "Modelo cargado desde: " << rutas.cargar << " (sin reentrenar)\n";
+    } else {
+        cout << "Perdida inicial: " << res.historialPerdida.front()
+             << " -> Perdida final: " << res.historialPerdida.back() << "\n";
+    }
     cout << setprecision(2)
          << "Exactitud entrenamiento: " << evalTrain.aciertos << "/" << evalTrain.total
          << " (" << evalTrain.exactitud * 100.0 << "%)\n"
          << "Exactitud prueba:        " << evalTest.aciertos << "/" << evalTest.total
          << " (" << evalTest.exactitud * 100.0 << "%)\n";
+
+    if (!cargado && !rutas.guardar.empty()) {
+        const double maxDiff = guardarYVerificar(red, particion.prueba.entradas, rutas.guardar);
+        imprimirPersistencia(maxDiff, rutas.guardar);
+    }
 }
 
-void ejecutarCuadratica(const string& rutaDatos, size_t epocas, size_t tamLote) {
+void ejecutarCuadratica(const string& rutaDatos, size_t epocas, size_t tamLote, const RutasModelo& rutas) {
     const ConjuntoDatos datos = CargadorCSV::cargar(rutaDatos, 1, 1, true);
     const ParticionDatos particion = CargadorCSV::dividirTrainTest(datos, 0.8, 42);
-
-    RedNeuronal red;
-    red.agregarCapa(make_unique<CapaDensa>(1, 32, 42));
-    red.agregarCapa(make_unique<CapaActivacion>(TipoActivacion::ReLU));
-    red.agregarCapa(make_unique<CapaDensa>(32, 16, 43));
-    red.agregarCapa(make_unique<CapaActivacion>(TipoActivacion::ReLU));
-    red.agregarCapa(make_unique<CapaDensa>(16, 1, 44));
-
-    Entrenador entrenador(
-        Perdida(TipoPerdida::MSE),
-        Optimizador(0.05),
-        make_unique<EjecutorSecuencial>());
+    const bool cargado = !rutas.cargar.empty();
 
     ConfiguracionEntrenamiento cfg;
     cfg.epocas = epocas;
@@ -135,18 +199,44 @@ void ejecutarCuadratica(const string& rutaDatos, size_t epocas, size_t tamLote) 
     cfg.semilla = 42;
     cfg.mezclar = true;
 
-    const ResultadoEntrenamiento res = entrenador.entrenar(
-        red, particion.entrenamiento.entradas, particion.entrenamiento.objetivos, cfg);
+    RedNeuronal red;
+    ResultadoEntrenamiento res;
+    if (cargado) {
+        red = SerializadorBinario::cargar(rutas.cargar);
+    } else {
+        red.agregarCapa(make_unique<CapaDensa>(1, 32, 42));
+        red.agregarCapa(make_unique<CapaActivacion>(TipoActivacion::ReLU));
+        red.agregarCapa(make_unique<CapaDensa>(32, 16, 43));
+        red.agregarCapa(make_unique<CapaActivacion>(TipoActivacion::ReLU));
+        red.agregarCapa(make_unique<CapaDensa>(16, 1, 44));
+
+        Entrenador entrenador(
+            Perdida(TipoPerdida::MSE),
+            Optimizador(0.05),
+            make_unique<EjecutorSecuencial>());
+        res = entrenador.entrenar(
+            red, particion.entrenamiento.entradas, particion.entrenamiento.objetivos, cfg);
+    }
+
     const ResultadoRegresion evalTest = Evaluador::evaluarRegresion(
         red, particion.prueba.entradas, particion.prueba.objetivos);
 
     cout << "\n=== Experimento Regresion Cuadratica (y = x^2) ===\n";
-    cout << "Semilla: " << cfg.semilla << " | Epocas: " << cfg.epocas << "\n";
-    cout << fixed << setprecision(6)
-         << "Perdida inicial: " << res.historialPerdida.front()
-         << " -> Perdida final: " << res.historialPerdida.back() << "\n"
-         << "MSE en prueba:  " << evalTest.mse << "\n"
+    cout << fixed << setprecision(6);
+    if (cargado) {
+        cout << "Modelo cargado desde: " << rutas.cargar << " (sin reentrenar)\n";
+    } else {
+        cout << "Semilla: " << cfg.semilla << " | Epocas: " << cfg.epocas << "\n"
+             << "Perdida inicial: " << res.historialPerdida.front()
+             << " -> Perdida final: " << res.historialPerdida.back() << "\n";
+    }
+    cout << "MSE en prueba:  " << evalTest.mse << "\n"
          << "RMSE en prueba: " << evalTest.rmse << "\n";
+
+    if (!cargado && !rutas.guardar.empty()) {
+        const double maxDiff = guardarYVerificar(red, particion.prueba.entradas, rutas.guardar);
+        imprimirPersistencia(maxDiff, rutas.guardar);
+    }
 }
 
 void ejecutarBenchmark(const string& rutaDatos, size_t epocas, size_t tamLote) {
@@ -209,8 +299,11 @@ int main(int argc, char* argv[]) {
     try {
         string experimento = "todos";
         string rutaDatos;
+        RutasModelo rutas;
         size_t epocasCustom = 0;
         size_t loteCustom = 0;
+        bool epocasDada = false;
+        bool loteDado = false;
 
         for (int i = 1; i < argc; ++i) {
             const string arg = argv[i];
@@ -223,33 +316,57 @@ int main(int argc, char* argv[]) {
             } else if (arg == "--datos" && i + 1 < argc) {
                 rutaDatos = argv[++i];
             } else if (arg == "--epocas" && i + 1 < argc) {
-                epocasCustom = static_cast<size_t>(stoul(argv[++i]));
+                epocasCustom = parsearEnteroPositivo(argv[++i], "--epocas");
+                epocasDada = true;
             } else if (arg == "--lote" && i + 1 < argc) {
-                loteCustom = static_cast<size_t>(stoul(argv[++i]));
+                loteCustom = parsearEnteroPositivo(argv[++i], "--lote");
+                loteDado = true;
+            } else if (arg == "--guardar" && i + 1 < argc) {
+                rutas.guardar = argv[++i];
+            } else if (arg == "--cargar" && i + 1 < argc) {
+                rutas.cargar = argv[++i];
             } else {
                 throw DatosInvalidos("Argumento no reconocido o incompleto: " + arg);
             }
         }
 
+        const bool usaModelo = !rutas.guardar.empty() || !rutas.cargar.empty();
+        if (!rutas.guardar.empty() && !rutas.cargar.empty()) {
+            throw DatosInvalidos("--guardar y --cargar no se pueden usar juntos.");
+        }
+        if (!rutas.cargar.empty() && (epocasDada || loteDado)) {
+            throw DatosInvalidos("--epocas y --lote no aplican con --cargar porque no se reentrena.");
+        }
+        if (experimento == "benchmark" && usaModelo) {
+            throw DatosInvalidos("--guardar y --cargar no aplican al experimento benchmark.");
+        }
+        if (experimento == "todos" && (usaModelo || !rutaDatos.empty() || epocasDada || loteDado)) {
+            throw DatosInvalidos("El experimento 'todos' usa parametros fijos: no admite --datos, --epocas, --lote, --guardar ni --cargar.");
+        }
+        if (experimento == "xor" && loteDado) {
+            cerr << "[Aviso] --lote no aplica al experimento xor (usa lote fijo de 4).\n";
+        }
+
         if (experimento == "xor") {
             ejecutarXOR(rutaDatos.empty() ? "data/xor/xor.csv" : rutaDatos,
-                        epocasCustom > 0 ? epocasCustom : 1500);
+                        epocasDada ? epocasCustom : 1500, rutas);
         } else if (experimento == "iris") {
             ejecutarIris(rutaDatos.empty() ? "data/iris/iris.csv" : rutaDatos,
-                         epocasCustom > 0 ? epocasCustom : 400,
-                         loteCustom > 0 ? loteCustom : 16);
+                         epocasDada ? epocasCustom : 400,
+                         loteDado ? loteCustom : 16, rutas);
         } else if (experimento == "cuadratica") {
             ejecutarCuadratica(rutaDatos.empty() ? "data/cuadratica/cuadratica.csv" : rutaDatos,
-                               epocasCustom > 0 ? epocasCustom : 500,
-                               loteCustom > 0 ? loteCustom : 16);
+                               epocasDada ? epocasCustom : 500,
+                               loteDado ? loteCustom : 16, rutas);
         } else if (experimento == "benchmark") {
             ejecutarBenchmark(rutaDatos.empty() ? "data/benchmark/benchmark.csv" : rutaDatos,
-                              epocasCustom > 0 ? epocasCustom : 15,
-                              loteCustom > 0 ? loteCustom : 2048);
+                              epocasDada ? epocasCustom : 15,
+                              loteDado ? loteCustom : 2048);
         } else if (experimento == "todos") {
-            ejecutarXOR("data/xor/xor.csv", 1500);
-            ejecutarIris("data/iris/iris.csv", 400, 16);
-            ejecutarCuadratica("data/cuadratica/cuadratica.csv", 500, 16);
+            const RutasModelo ninguna;
+            ejecutarXOR("data/xor/xor.csv", 1500, ninguna);
+            ejecutarIris("data/iris/iris.csv", 400, 16, ninguna);
+            ejecutarCuadratica("data/cuadratica/cuadratica.csv", 500, 16, ninguna);
             ejecutarBenchmark("data/benchmark/benchmark.csv", 15, 2048);
         } else {
             throw DatosInvalidos("Experimento desconocido: " + experimento);

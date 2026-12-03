@@ -47,7 +47,9 @@ TESTS := \
 	$(BIN_DIR)/test_matriz$(EXE) \
 	$(BIN_DIR)/test_red_neuronal$(EXE) \
 	$(BIN_DIR)/test_entrenador$(EXE) \
-	$(BIN_DIR)/test_evaluador$(EXE)
+	$(BIN_DIR)/test_evaluador$(EXE) \
+	$(BIN_DIR)/test_cargador_csv$(EXE) \
+	$(BIN_DIR)/test_serializador$(EXE)
 
 .PHONY: all tests run-tests benchmark clean
 
@@ -89,13 +91,23 @@ $(BIN_DIR)/test_evaluador$(EXE): tests/evaluator/test_evaluador.cpp $(LIB_OBJS)
 	@$(MKDIR)
 	$(CXX) $(CXXFLAGS) -Itests $^ -o $@ $(LDFLAGS)
 
+$(BIN_DIR)/test_cargador_csv$(EXE): tests/datos/test_cargador_csv.cpp $(LIB_OBJS)
+	@$(MKDIR)
+	$(CXX) $(CXXFLAGS) -Itests $^ -o $@ $(LDFLAGS)
+
+$(BIN_DIR)/test_serializador$(EXE): tests/serialization/test_serializador.cpp $(LIB_OBJS)
+	@$(MKDIR)
+	$(CXX) $(CXXFLAGS) -Itests $^ -o $@ $(LDFLAGS)
+
 tests: $(TESTS)
 
 run-tests: tests
 	$(call RUN_PATH,$(BIN_DIR)/test_matriz$(EXE)) $(RUN_SEP) \
 	$(call RUN_PATH,$(BIN_DIR)/test_red_neuronal$(EXE)) $(RUN_SEP) \
 	$(call RUN_PATH,$(BIN_DIR)/test_entrenador$(EXE)) $(RUN_SEP) \
-	$(call RUN_PATH,$(BIN_DIR)/test_evaluador$(EXE))
+	$(call RUN_PATH,$(BIN_DIR)/test_evaluador$(EXE)) $(RUN_SEP) \
+	$(call RUN_PATH,$(BIN_DIR)/test_cargador_csv$(EXE)) $(RUN_SEP) \
+	$(call RUN_PATH,$(BIN_DIR)/test_serializador$(EXE))
 
 benchmark: $(BIN_DIR)/neurowork_app$(EXE)
 	$(call RUN_PATH,$(BIN_DIR)/neurowork_app$(EXE)) --experimento benchmark

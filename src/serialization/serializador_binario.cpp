@@ -5,6 +5,7 @@
 #include "neurowork/neural_network/capa_densa.h"
 
 #include <fstream>
+#include <limits>
 #include <memory>
 
 using namespace std;
@@ -60,6 +61,10 @@ RedNeuronal SerializadorBinario::cargar(const string& rutaArchivo) {
         throw ArchivoModeloInvalido("No se pudo abrir el archivo de modelo: " + rutaArchivo);
     }
 
+    archivo.seekg(0, ios::end);
+    const streamoff tamArchivo = archivo.tellg();
+    archivo.seekg(0, ios::beg);
+
     uint32_t magia = 0;
     uint32_t version = 0;
     uint32_t numCapas = 0;
@@ -86,6 +91,16 @@ RedNeuronal SerializadorBinario::cargar(const string& rutaArchivo) {
             archivo.read(reinterpret_cast<char*>(&salidas), sizeof(salidas));
             if (!archivo || entradas == 0 || salidas == 0) {
                 throw ArchivoModeloInvalido("Dimensiones de CapaDensa invalidas en archivo de modelo.");
+            }
+            const uint64_t maxDoubles = numeric_limits<uint64_t>::max() / sizeof(double);
+            if (entradas >= maxDoubles || (entradas + 1) > maxDoubles / salidas) {
+                throw ArchivoModeloInvalido("Dimensiones de CapaDensa fuera de rango en archivo de modelo.");
+            }
+            const uint64_t bytesNecesarios = salidas * (entradas + 1) * sizeof(double);
+            const streamoff posActual = archivo.tellg();
+            if (posActual < 0 || tamArchivo < posActual ||
+                bytesNecesarios > static_cast<uint64_t>(tamArchivo - posActual)) {
+                throw ArchivoModeloInvalido("Las dimensiones de CapaDensa no coinciden con el tamano del archivo de modelo.");
             }
             auto densa = make_unique<CapaDensa>(static_cast<size_t>(entradas),
                                                 static_cast<size_t>(salidas),
