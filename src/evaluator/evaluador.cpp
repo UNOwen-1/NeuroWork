@@ -1,6 +1,6 @@
-#include "neurowork/evaluator/evaluador.hpp"
+#include "neurowork/evaluator/evaluador.h"
 
-namespace neurowork {
+using namespace std;
 
 ResultadoClasificacion Evaluador::evaluarClasificacionBinaria(RedNeuronal& red,
                                                               const Matriz<double>& entradas,
@@ -23,5 +23,3 @@ ResultadoRegresion Evaluador::evaluarRegresion(RedNeuronal& red,
     const Matriz<double> predicciones = red.propagar(entradas);
     return MetricasRegresion::evaluar(predicciones, objetivos);
 }
-
-}  // namespace neurowork

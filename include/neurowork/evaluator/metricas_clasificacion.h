@@ -1,21 +1,18 @@
-#ifndef NEUROWORK_EVALUATOR_METRICAS_CLASIFICACION_HPP
-#define NEUROWORK_EVALUATOR_METRICAS_CLASIFICACION_HPP
+#ifndef NEUROWORK_EVALUATOR_METRICAS_CLASIFICACION_H
+#define NEUROWORK_EVALUATOR_METRICAS_CLASIFICACION_H
 
-#include "neurowork/matrix/matriz.hpp"
+#include "neurowork/matrix/matriz.h"
 
 #include <cstddef>
 
-namespace neurowork {
+using namespace std;
 
 struct ResultadoClasificacion {
     double exactitud = 0.0;
-    std::size_t aciertos = 0;
-    std::size_t total = 0;
+    size_t aciertos = 0;
+    size_t total = 0;
 };
 
-/**
- * @brief Métricas de evaluación para problemas de clasificación binaria y multiclase.
- */
 class MetricasClasificacion {
 public:
     static ResultadoClasificacion evaluarBinaria(const Matriz<double>& predicciones,
@@ -26,6 +23,4 @@ public:
                                                       const Matriz<double>& objetivos);
 };
 
-}  // namespace neurowork
-
-#endif  // NEUROWORK_EVALUATOR_METRICAS_CLASIFICACION_HPP
+#endif
