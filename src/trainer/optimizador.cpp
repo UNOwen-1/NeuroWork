@@ -1,9 +1,9 @@
-#include "neurowork/trainer/optimizador.hpp"
+#include "neurowork/trainer/optimizador.h"
 
-#include "neurowork/excepciones.hpp"
-#include "neurowork/neural_network/capa_densa.hpp"
+#include "neurowork/excepciones.h"
+#include "neurowork/neural_network/capa_densa.h"
 
-namespace neurowork {
+using namespace std;
 
 Optimizador::Optimizador(double tasaAprendizaje) : tasaAprendizaje_(tasaAprendizaje) {
     if (tasaAprendizaje_ <= 0.0) {
@@ -27,9 +27,17 @@ void Optimizador::actualizar(RedNeuronal& red) const {
         if (!densa) {
             continue;
         }
-        // TODO(Semana 2): Aplicar descenso de gradiente sobre pesos() y sesgos().
-        (void)densa;
+        Matriz<double>& pesos = densa->pesos();
+        const Matriz<double>& gradPesos = densa->gradientePesos();
+        for (size_t i = 0; i < pesos.filas(); ++i) {
+            for (size_t j = 0; j < pesos.columnas(); ++j) {
+                pesos(i, j) -= tasaAprendizaje_ * gradPesos(i, j);
+            }
+        }
+        Matriz<double>& sesgos = densa->sesgos();
+        const Matriz<double>& gradSesgos = densa->gradienteSesgos();
+        for (size_t j = 0; j < sesgos.columnas(); ++j) {
+            sesgos(0, j) -= tasaAprendizaje_ * gradSesgos(0, j);
+        }
     }
 }
-
-}  // namespace neurowork

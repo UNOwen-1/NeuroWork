@@ -1,8 +1,8 @@
-#include "neurowork/trainer/gradient_executor/ejecutor_secuencial.hpp"
+#include "neurowork/trainer/gradient_executor/ejecutor_secuencial.h"
 
-#include "neurowork/excepciones.hpp"
+#include "neurowork/excepciones.h"
 
-namespace neurowork {
+using namespace std;
 
 double EjecutorSecuencial::calcularGradientes(RedNeuronal& red,
                                               const Perdida& perdida,
@@ -20,5 +20,3 @@ double EjecutorSecuencial::calcularGradientes(RedNeuronal& red,
 
     return valorPerdida;
 }
-
-}  // namespace neurowork

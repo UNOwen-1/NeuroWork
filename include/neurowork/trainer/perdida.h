@@ -1,18 +1,15 @@
-#ifndef NEUROWORK_TRAINER_PERDIDA_HPP
-#define NEUROWORK_TRAINER_PERDIDA_HPP
+#ifndef NEUROWORK_TRAINER_PERDIDA_H
+#define NEUROWORK_TRAINER_PERDIDA_H
 
-#include "neurowork/matrix/matriz.hpp"
+#include "neurowork/matrix/matriz.h"
 
-namespace neurowork {
+using namespace std;
 
 enum class TipoPerdida {
     MSE,
     EntropiaCruzadaBinaria
 };
 
-/**
- * @brief Calcula la función de pérdida y su gradiente respecto a la salida.
- */
 class Perdida {
 public:
     explicit Perdida(TipoPerdida tipo = TipoPerdida::MSE);
@@ -26,6 +23,4 @@ private:
     TipoPerdida tipo_;
 };
 
-}  // namespace neurowork
-
-#endif  // NEUROWORK_TRAINER_PERDIDA_HPP
+#endif
